@@ -20,7 +20,7 @@ export default function Layout() {
     `flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium transition ${isActive ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`;
 
   return (
-    <div className="min-h-screen lg:pl-64 pb-20 lg:pb-0">
+    <div className="min-h-screen lg:pl-64">
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex fixed inset-y-0 left-0 w-64 bg-white border-r border-slate-200 flex-col p-4">
         <div className="flex items-center gap-3 px-2 py-3 mb-4">
@@ -51,7 +51,8 @@ export default function Layout() {
       </aside>
 
       {/* Header */}
-      <header className="sticky top-0 z-10 bg-cream/95 backdrop-blur border-b border-slate-200 px-4 lg:px-8 py-3 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-10 bg-cream/95 backdrop-blur border-b border-slate-200">
+        <div className="px-4 lg:px-8 py-3 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg lg:text-xl font-extrabold text-slate-900 truncate">{title}</h1>
           <p className="text-xs text-slate-500 flex items-center gap-1.5">
@@ -70,20 +71,22 @@ export default function Layout() {
           </NavLink>
           <button onClick={logout} title="Sign out" className="lg:hidden p-2 text-slate-500"><LogOut size={18} /></button>
         </div>
+        </div>
+
+        {/* Mobile tabs (top, so nothing can cover them) */}
+        <nav className="lg:hidden grid grid-cols-4 gap-1 px-2 pb-2">
+          {NAV.map(({ to, short, icon: Icon }) => (
+            <NavLink key={to} to={to} end className={({ isActive }) =>
+              `relative flex flex-col items-center gap-0.5 py-1.5 rounded-lg text-xs font-medium ${isActive ? 'text-brand-700 bg-brand-50' : 'text-slate-500'}`}>
+              <Icon size={20} /> {short}
+              {to === '/alerts' && active > 0 && <span className="absolute top-0 right-3 bg-heat-500 text-white text-[10px] rounded-full px-1.5">{active}</span>}
+            </NavLink>
+          ))}
+        </nav>
       </header>
 
       <main className="p-4 lg:p-8 max-w-6xl mx-auto"><Outlet context={{ dash }} /></main>
 
-      {/* Mobile bottom tabs */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200 flex px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
-        {NAV.map(({ to, short, icon: Icon }) => (
-          <NavLink key={to} to={to} end className={({ isActive }) =>
-            `flex-1 flex flex-col items-center gap-0.5 py-1.5 rounded-lg text-xs font-medium relative ${isActive ? 'text-brand-700 bg-brand-50' : 'text-slate-500'}`}>
-            <Icon size={20} /> {short}
-            {to === '/alerts' && active > 0 && <span className="absolute top-0 right-4 bg-heat-500 text-white text-[10px] rounded-full px-1.5">{active}</span>}
-          </NavLink>
-        ))}
-      </nav>
     </div>
   );
 }
