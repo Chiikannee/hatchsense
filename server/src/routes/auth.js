@@ -62,4 +62,37 @@ r.get('/me', requireUser, ah(async (req, res) => {
   });
 }));
 
+// ---- Forgot / reset password -------------------------------------------------
+const allowedOrigins = () => (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',').map((o) => o.trim());
+const demoEmail = () => (process.env.DEMO_EMAIL || 'operator@hatchsense.io').toLowerCase();
+
+// Step 1: email a reset link. Always answers "ok" so nobody can probe which emails exist.
+r.post('/forgot-password', ah(async (req, res) => {
+  const { email, origin } = z.object({
+    email: z.string().trim().email('Enter a valid email address'),
+    origin: z.string().optional(),
+  }).parse(req.body);
+  const base = allowedOrigins().includes(origin) ? origin : allowedOrigins()[0];
+  if (email.toLowerCase() !== demoEmail()) { // the shared demo account is never reset
+    const { error } = await anon.auth.resetPasswordForEmail(email, { redirectTo: `${base}/reset-password` });
+    if (error?.status === 429) throw new HttpError(429, 'Too many reset requests. Please wait a few minutes and try again.');
+    if (error) console.error('[forgot-password]', error.message);
+  }
+  res.json({ ok: true });
+}));
+
+// Step 2: the reset page sends the token from the email link plus the new password.
+r.post('/reset-password', ah(async (req, res) => {
+  const { access_token, password } = z.object({
+    access_token: z.string().min(10, 'Reset link is invalid'),
+    password: z.string().min(6, 'Password must be at least 6 characters'),
+  }).parse(req.body);
+  const { data, error } = await admin.auth.getUser(access_token);
+  if (error || !data.user) throw new HttpError(401, 'This reset link is invalid or has expired. Please request a new one.');
+  if (data.user.email?.toLowerCase() === demoEmail()) throw new HttpError(403, 'The demo account password cannot be changed.');
+  const { error: e2 } = await admin.auth.admin.updateUserById(data.user.id, { password });
+  if (e2) throw new HttpError(400, e2.message);
+  res.json({ ok: true });
+}));
+
 export default r;
