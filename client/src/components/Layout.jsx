@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Bell, Cpu, Database, Egg, LayoutDashboard, LogOut, Sliders } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
@@ -9,6 +10,28 @@ const NAV = [
   { to: '/alerts', label: 'Alerts & Warnings', short: 'Alerts', icon: Bell, title: 'Alerts & Warnings' },
   { to: '/history', label: 'Historical Records', short: 'History', icon: Database, title: 'Historical Records' },
 ];
+
+// Page title: scrolls sideways only when it is too long for the space (phones)
+function MarqueeTitle({ text }) {
+  const box = useRef(null);
+  const one = useRef(null);
+  const [scroll, setScroll] = useState(false);
+  useEffect(() => {
+    const check = () => setScroll(one.current.offsetWidth > box.current.clientWidth);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, [text]);
+  const cls = 'text-lg lg:text-xl font-extrabold text-slate-900';
+  return (
+    <div ref={box} className="overflow-hidden whitespace-nowrap motion-reduce:whitespace-normal" title={text}>
+      <div className={`inline-block ${scroll ? 'hs-marquee' : ''}`}>
+        <h1 className={`inline-block ${cls} ${scroll ? 'pr-10' : ''}`}><span ref={one}>{text}</span></h1>
+        {scroll && <span aria-hidden="true" className={`inline-block pr-10 motion-reduce:hidden ${cls}`}>{text}</span>}
+      </div>
+    </div>
+  );
+}
 
 export default function Layout() {
   const { me, logout } = useAuth();
@@ -53,20 +76,20 @@ export default function Layout() {
       {/* Header */}
       <header className="sticky top-0 z-10 bg-cream/95 backdrop-blur border-b border-slate-200">
         <div className="px-4 lg:px-8 py-3 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-lg lg:text-xl font-extrabold text-slate-900 truncate">{title}</h1>
+        <div className="min-w-0 flex-1">
+          <MarqueeTitle text={title} />
           <p className="text-xs text-slate-500 flex items-center gap-1.5">
             <span className={`w-2 h-2 rounded-full ${dash?.device.online ? 'bg-brand-500' : 'bg-slate-400'}`} />
             {dash?.device.online ? (dash.device.simulated ? 'Simulator online' : 'ESP32 online') : 'Device offline'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {dash?.batch && (
             <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-full px-3 py-1.5">
               Batch #{dash.batch.batch_no} • {dash.batch.species} ({dash.batch.egg_count} Eggs)
             </span>
           )}
-          <NavLink to="/controls" className="inline-flex items-center gap-1.5 text-xs font-bold bg-hydro-50 text-hydro-700 border border-hydro-100 rounded-full px-3 py-1.5">
+          <NavLink to="/controls" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold bg-hydro-50 text-hydro-700 border border-hydro-100 rounded-full px-3 py-1.5">
             <Cpu size={14} /> {dash?.device.mode ?? '…'} MODE
           </NavLink>
           <button onClick={logout} title="Sign out" className="lg:hidden p-2 text-slate-500"><LogOut size={18} /></button>

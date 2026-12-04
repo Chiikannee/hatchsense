@@ -5,3 +5,9 @@
 html { color-scheme: light; }
 body { @apply bg-cream text-slate-800 antialiased; }
 input, select { background-color: #fff; color: #1e293b; }
+
+/* Scrolling page title (see MarqueeTitle in Layout.jsx) */
+@keyframes hs-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.hs-marquee { animation: hs-marquee 9s linear infinite; }
+.hs-marquee:hover { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .hs-marquee { animation: none; } }
