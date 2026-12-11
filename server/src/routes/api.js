@@ -5,6 +5,7 @@ import { ah, HttpError, must } from '../utils.js';
 import { needDevice } from '../middleware.js';
 import { currentDay, hatchDate, logEvent } from '../services/control.js';
 import { simControl } from '../services/simulator.js';
+import { publishDeviceState } from '../services/mqtt.js';
 
 const r = Router();
 const dev = (req) => needDevice(req);
@@ -78,12 +79,12 @@ r.put('/controls/mode', ah(async (req, res) => {
   const d = dev(req);
   must(await admin.from('devices').update({ operating_mode: mode }).eq('id', d.id));
   await logEvent(d.id, 'MODE_CHANGE', `Operating mode set to ${mode}`, 'MANUAL');
+  publishDeviceState(d.id);
   res.json({ mode });
 }));
 
 const actSchema = z.object({
   heater: z.boolean().optional(), fan: z.boolean().optional(), humidifier: z.boolean().optional(),
-  servo_angle: z.number().int().min(-90).max(90).optional(),
 }).refine((o) => Object.keys(o).length > 0, 'Nothing to update');
 
 r.put('/controls/actuators', ah(async (req, res) => {
@@ -95,15 +96,15 @@ r.put('/controls/actuators', ah(async (req, res) => {
   const names = { heater: 'Heating bulb', fan: 'Ventilation fan', humidifier: 'Humidifier' };
   for (const [k, v] of Object.entries(body)) {
     await logEvent(d.id, `${k.toUpperCase()}_${v === true ? 'ON' : v === false ? 'OFF' : 'SET'}`,
-      k === 'servo_angle' ? `Egg tray angle set to ${v}°` : `${names[k]} turned ${v ? 'ON' : 'OFF'} (manual)`, 'MANUAL');
+      `${names[k]} turned ${v ? 'ON' : 'OFF'} (manual)`, 'MANUAL');
   }
+  publishDeviceState(d.id);
   res.json(out);
 }));
 
 const spSchema = z.object({
   temp_min: z.number().min(30).max(42), temp_max: z.number().min(30).max(42),
   humid_min: z.number().min(20).max(90), humid_max: z.number().min(20).max(95),
-  turn_interval_hours: z.number().int().min(1).max(12),
 }).refine((s) => s.temp_min < s.temp_max, 'Minimum temperature must be below maximum')
   .refine((s) => s.humid_min < s.humid_max, 'Minimum humidity must be below maximum');
 
@@ -111,6 +112,7 @@ r.put('/controls/setpoints', ah(async (req, res) => {
   const d = dev(req), body = spSchema.parse(req.body);
   const out = must(await admin.from('setpoints').update(body).eq('device_id', d.id).select().single());
   await logEvent(d.id, 'SETPOINTS', `Limits updated: ${body.temp_min}–${body.temp_max}°C, ${body.humid_min}–${body.humid_max}% RH`, 'MANUAL');
+  publishDeviceState(d.id);
   res.json(out);
 }));
 
@@ -128,6 +130,7 @@ r.put('/batch', ah(async (req, res) => {
     ? must(await admin.from('batches').update(patch).eq('id', cur.id).select().single())
     : must(await admin.from('batches').insert({ device_id: d.id, ...patch }).select().single());
   await logEvent(d.id, 'BATCH', `Batch updated: ${b.species}, ${b.egg_count} eggs, day ${b.current_day}/${b.total_days}`, 'MANUAL');
+  publishDeviceState(d.id);
   res.json(out);
 }));
 

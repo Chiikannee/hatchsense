@@ -1,6 +1,6 @@
 import { useOutletContext, Link } from 'react-router-dom';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CalendarClock, CloudRain, Droplets, Fan, Flame, RefreshCw, Thermometer } from 'lucide-react';
+import { CalendarClock, CloudRain, Droplets, Fan, Flame, Thermometer } from 'lucide-react';
 import { ago, fmtDate, fmtTime, usePoll } from '../api.js';
 import { Card, CardHead, Pill } from '../components/ui.jsx';
 
@@ -84,11 +84,6 @@ export default function Dashboard() {
                 <Pill tone={a[k] ? 'ok' : 'off'}>{a[k] ? 'ON' : 'OFF'}</Pill>
               </li>
             ))}
-            <li className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl grid place-items-center bg-hydro-50 text-hydro-600"><RefreshCw size={20} /></div>
-              <div className="flex-1"><p className="text-sm font-semibold">SG90 Servo Turner</p><p className="text-xs text-slate-500">Tray angle: {a.servo_angle > 0 ? '+' : ''}{a.servo_angle}°</p></div>
-              <Pill tone={b?.lockdown ? 'off' : 'info'}>{b?.lockdown ? 'LOCKED' : 'SCHEDULED'}</Pill>
-            </li>
           </ul>
         </Card>
       </div>
@@ -109,8 +104,8 @@ export default function Dashboard() {
         <Card>
           <CardHead title="21-Day Protocol Stages" sub={b?.species ?? 'Chicken'} />
           {[
-            ['Days 1–17 • Active Incubation', `${sp.temp_min}–${sp.temp_max}°C • ${sp.humid_min}–${sp.humid_max}% RH • Auto-turn every ${sp.turn_interval_hours} hrs`, day <= 17],
-            ['Day 18 • Lockdown Mode', 'Stop egg turning • Raise humidity to 65–70%', day === 18],
+            ['Days 1–17 • Active Incubation', `${sp.temp_min}–${sp.temp_max}°C • ${sp.humid_min}–${sp.humid_max}% RH`, day <= 17],
+            ['Day 18 • Lockdown Mode', 'Raise humidity to 65–70%', day === 18],
             ['Days 19–21 • Hatching Window', 'Keep enclosure sealed • Monitor pipping', day >= 19],
           ].map(([t1, t2, on]) => (
             <div key={t1} className={`mb-3 last:mb-0 pl-3 border-l-4 ${on ? 'border-brand-500' : 'border-slate-200'}`}>

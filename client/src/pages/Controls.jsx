@@ -34,7 +34,7 @@ export default function Controls() {
   const setAct = (patch) => run(() => api('/controls/actuators', { method: 'PUT', body: patch }), 'Command sent');
   const saveSp = (e) => {
     e.preventDefault();
-    run(() => api('/controls/setpoints', { method: 'PUT', body: Object.fromEntries(Object.entries(sp).filter(([k]) => k !== 'device_id').map(([k, v]) => [k, Number(v)])) }), 'Automatic control limits saved');
+    run(() => api('/controls/setpoints', { method: 'PUT', body: Object.fromEntries(Object.entries(sp).filter(([k]) => ['temp_min', 'temp_max', 'humid_min', 'humid_max'].includes(k)).map(([k, v]) => [k, Number(v)])) }), 'Automatic control limits saved');
   };
   const saveBatch = (e) => {
     e.preventDefault();
@@ -86,11 +86,6 @@ export default function Controls() {
               </li>
             ))}
           </ul>
-          <div className="mt-5 pt-4 border-t border-slate-100">
-            <div className="flex justify-between text-sm font-semibold mb-1"><span>Servo egg tray tilt</span><span>{a.servo_angle > 0 ? '+' : ''}{a.servo_angle}°</span></div>
-            <input type="range" min="-45" max="45" step="5" value={a.servo_angle} disabled={!manual}
-              onChange={(e) => setAct({ servo_angle: Number(e.target.value) })} className="w-full accent-emerald-600 disabled:opacity-40" aria-label="Servo angle" />
-          </div>
         </Card>
 
         <Card>
@@ -100,7 +95,6 @@ export default function Controls() {
             <Field label="Temp max (°C)" {...num('temp_max')} />
             <Field label="Humidity min (%)" {...num('humid_min')} />
             <Field label="Humidity max (%)" {...num('humid_max')} />
-            <Field label="Turn interval (hrs)" {...num('turn_interval_hours')} />
             <div className="col-span-2 text-xs text-slate-500 space-y-1">
               <p>• Below min temp: bulb ON, fan OFF. Above max temp: bulb OFF, fan ON.</p>
               <p>• Below min humidity: humidifier ON (if water is available).</p>

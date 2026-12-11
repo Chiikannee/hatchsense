@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { admin } from '../supabase.js';
 import { ah, must } from '../utils.js';
 import { requireDeviceKey } from '../middleware.js';
-import { processReading } from '../services/control.js';
+import { actuatorsOf, processReading, setpointsOf } from '../services/control.js';
 
 // Endpoints called by the ESP32 (auth: x-api-key header)
 const r = Router();
@@ -24,14 +24,14 @@ r.post('/telemetry', ah(async (req, res) => {
   }
   const cmd = await processReading(req.device, body);
   const sp = must(await admin.from('setpoints').select('*').eq('device_id', req.device.id).single());
-  res.json({ ...cmd, setpoints: sp });
+  res.json({ ...cmd, setpoints: setpointsOf(sp) });
 }));
 
 // GET /api/device/commands -> latest mode + actuator commands (for polling)
 r.get('/commands', ah(async (req, res) => {
   const act = must(await admin.from('actuator_states').select('*').eq('device_id', req.device.id).single());
   const sp = must(await admin.from('setpoints').select('*').eq('device_id', req.device.id).single());
-  res.json({ mode: req.device.operating_mode, actuators: act, setpoints: sp });
+  res.json({ mode: req.device.operating_mode, actuators: actuatorsOf(act), setpoints: setpointsOf(sp) });
 }));
 
 export default r;

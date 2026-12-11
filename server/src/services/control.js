@@ -9,6 +9,10 @@ export const hatchDate = (b) => {
   return d.toISOString().slice(0, 10);
 };
 
+// What the ESP32 needs to know (no internal columns)
+export const actuatorsOf = (a) => ({ heater: a.heater, fan: a.fan, humidifier: a.humidifier });
+export const setpointsOf = (s) => ({ temp_min: s.temp_min, temp_max: s.temp_max, humid_min: s.humid_min, humid_max: s.humid_max });
+
 export const logEvent = (device_id, event_type, message, source = 'SYSTEM') =>
   admin.from('device_events').insert({ device_id, event_type, message, source });
 
@@ -80,7 +84,7 @@ export async function processReading(device, input) {
     ['Low Water Level', 'CRITICAL', Number.isFinite(water) && water < 20, `Humidifier reservoir at ${water}% (below 20% threshold)`],
   ]);
 
-  return { mode: device.operating_mode, actuators: { ...next, servo_angle: act.servo_angle }, lockdown };
+  return { mode: device.operating_mode, actuators: next, lockdown };
 }
 
 async function syncAlerts(device_id, conditions) {
