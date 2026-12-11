@@ -7,6 +7,7 @@ import deviceRoutes from './routes/device.js';
 import apiRoutes from './routes/api.js';
 import { requireUser } from './middleware.js';
 import { startSimulator } from './services/simulator.js';
+import { startMqtt } from './services/mqtt.js';
 
 const app = express();
 app.use(cors({ origin: (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',') }));
@@ -28,3 +29,4 @@ app.use((err, _req, res, _next) => {
 const port = process.env.PORT || 4000;
 app.listen(port, () => console.log(`HatchSense API listening on http://localhost:${port}`));
 if (process.env.ENABLE_SIMULATOR !== 'false') startSimulator();
+startMqtt();
