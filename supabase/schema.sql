@@ -41,7 +41,6 @@ create table public.setpoints (
   temp_max             numeric(4,1) not null default 37.8,
   humid_min            numeric(4,1) not null default 50,
   humid_max            numeric(4,1) not null default 60,
-  turn_interval_hours  int not null default 2 check (turn_interval_hours between 1 and 12),
   check (temp_min < temp_max),
   check (humid_min < humid_max)
 );
@@ -51,7 +50,6 @@ create table public.actuator_states (
   heater      boolean not null default false,
   fan         boolean not null default false,
   humidifier  boolean not null default false,
-  servo_angle int not null default 0 check (servo_angle between -90 and 90),
   updated_at  timestamptz not null default now()
 );
 
