@@ -32,6 +32,5 @@ async function seedHistory(device_id) {
   await admin.from('device_events').insert([
     ev('Heating bulb turned ON', 'HEATER_ON', 300), ev('Heating bulb turned OFF', 'HEATER_OFF', 285),
     ev('Humidifier turned ON', 'HUMIDIFIER_ON', 190), ev('Humidifier turned OFF', 'HUMIDIFIER_OFF', 170),
-    ev('Egg tray turned (+45°)', 'SERVO_TURN', 120, 'DEVICE'),
   ]);
 }
