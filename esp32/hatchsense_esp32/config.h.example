@@ -16,8 +16,8 @@
 
 #define MQTT_USE_TLS true
 
-// Use false only for temporary testing. Production should use the broker CA.
-#define MQTT_ALLOW_INSECURE_TLS true
+// Keep false for production and provide the broker CA certificate.
+#define MQTT_ALLOW_INSECURE_TLS false
 
 static const char MQTT_CA_CERT[] = R"EOF(
 -----BEGIN CERTIFICATE-----

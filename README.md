@@ -1,6 +1,6 @@
 # HatchSense.io: An IoT-Based Smart Egg Incubator with Real-Time Monitoring and Automated Control
 
-HatchSense is a smart egg incubator system. An ESP32 with an SHT31 sensor measures temperature, humidity and water level. A web application shows the readings live, controls the bulb, fan and humidifier automatically (or manually), warns the user when something goes wrong, and keeps a history of everything.
+HatchSense is a smart egg incubator system. An ESP32 with a DHT11 sensor measures temperature and humidity, while a float switch reports water availability. A web application shows the readings live, controls the bulb, fan and humidifier automatically (or manually), warns the user when something goes wrong, and keeps a history of everything.
 
 - **Live website:** https://hatchsense.netlify.app (click **Instant Demo Login**)
 - **Live API health check:** https://hatchsense.onrender.com/api/health
@@ -32,7 +32,7 @@ HatchSense is a smart egg incubator system. An ESP32 with an SHT31 sensor measur
 | Live dashboard | Live temperature and humidity chart, water level, incubation day, estimated hatch date, actuator states, recent alerts, 21-day stage guide. |
 | Alerts and warnings | High or low temperature, humidity drift, low water, sensor fault. Alerts resolve on their own when readings return to normal, or manually. |
 | Historical records | Charts for 1 hour, 24 hours and 7 days, a readings table, a device event log, and CSV export. |
-| Manual control | Bulb, fan, humidifier and tray angle, available only in Manual mode. |
+| Manual control | Bulb, fan and humidifier, available only in Manual mode. |
 | Auto temperature control | Bulb and fan respond to the configured minimum and maximum temperature. |
 | Auto humidity control | The humidifier turns on when humidity is too low. |
 | Mobile friendly | Sidebar on desktop, tab bar at the top on phones, scrolling page titles on narrow screens. |
@@ -45,7 +45,7 @@ HatchSense is a smart egg incubator system. An ESP32 with an SHT31 sensor measur
 ### 2.1 The big picture
 
 ```
- ESP32 + SHT31 sensor + relays          React website (Netlify)
+ ESP32 + DHT11 sensor + float switch + relays    React website (Netlify)
         |  (Wi-Fi, HTTPS)                      |  (HTTPS, token)
         v                                      v
      Express REST API (Render)  <-------------+
@@ -56,7 +56,7 @@ HatchSense is a smart egg incubator system. An ESP32 with an SHT31 sensor measur
 
 | Part | What it does | Where it runs |
 |---|---|---|
-| **ESP32 incubator** | Reads temperature, humidity and water level, sends them to the API, and switches the bulb, fan, humidifier and servo as told. | The incubator |
+| **ESP32 incubator** | Reads temperature, humidity and water availability, sends them to the API, and switches the bulb, fan and humidifier as told. | The incubator |
 | **Express API** | Checks who is calling, stores readings, decides what the bulb, fan and humidifier should do, raises alerts, and serves data to the website. | Render |
 | **Supabase** | Stores accounts and all data (readings, settings, alerts, events). | Supabase cloud |
 | **React website** | The dashboard people use. It asks the API for data every few seconds. | Netlify |
@@ -80,6 +80,10 @@ This is the main loop. It runs every few seconds (every 3 seconds for the simula
 
 ### 2.3 Automatic control rules
 
+The server uses hysteresis and a 30-second relay hold time to avoid rapid
+switching. The fan also runs for 20 seconds every minute when the chamber is
+warm enough to circulate air, but it stays off while the heater is required.
+
 Settings default to 37.2 to 37.8 °C and 50 to 60 % humidity. Users can change them on the **Controls** page.
 
 | Situation | What happens |
@@ -87,9 +91,10 @@ Settings default to 37.2 to 37.8 °C and 50 to 60 % humidity. Users can change t
 | Temperature below the minimum | Bulb ON, fan OFF |
 | Temperature above the maximum | Bulb OFF, fan ON |
 | Temperature back at the midpoint of the range | Bulb or fan switches OFF (this stops them flickering on and off) |
+| Normal temperature with no cooling demand | Fan runs briefly every minute to circulate air |
 | Humidity below the minimum and water is available (above 10 %) | Humidifier ON |
 | Humidity reaches the midpoint of its range, or water runs out | Humidifier OFF |
-| **Lockdown (day 18 onward)** | The humidity target rises to 65 to 70 %, and the device is told to stop egg turning |
+| **Lockdown (day 18 onward)** | The humidity target rises to 65 to 70 % |
 | **Sensor fault** | Bulb, fan and humidifier all switch OFF |
 | **Manual mode** | Auto control pauses. The user switches devices by hand. A sensor fault still forces a safe shutdown. |
 
@@ -110,7 +115,7 @@ Only one active alert per type exists at a time (the database enforces this), so
 Each incubator has a **batch** (species, egg count, start date, total days). The dashboard computes the current day from the start date, the estimated hatch date (start date plus total days), and the stage:
 
 - Days 1 to 17: active incubation
-- Day 18: lockdown, turning stops, humidity target rises
+- Day 18: lockdown begins and the humidity target rises
 - Days 19 to 21: hatching window
 
 The batch can be edited on the Controls page (species, eggs, current day, total days).
@@ -135,7 +140,7 @@ On the Controls page, **Simulator Test Tools** let you trigger a low water level
 | Page | What you can do |
 |---|---|
 | **Live Dashboard** | See current temperature, humidity, water level, incubation day and hatch date, a live chart, relay states, recent alerts, and the stage guide. |
-| **Controls and Automation** | Switch between Auto and Manual, toggle the bulb, fan and humidifier, set the tray angle, change temperature and humidity limits, edit the batch, and use the simulator tools. |
+| **Controls and Automation** | Switch between Auto and Manual, toggle the bulb, fan and humidifier, change temperature and humidity limits, edit the batch, and use the simulator tools. |
 | **Alerts and Warnings** | Filter Active, Resolved or All, resolve alerts one by one or all at once. |
 | **Historical Records** | Choose 1 hour, 24 hours or 7 days, see temperature and humidity charts, a readings table, the device event log, and export CSV. |
 
@@ -318,7 +323,7 @@ Send `Authorization: Bearer <access token>` on every request except the auth rou
 | GET | `/api/readings/export.csv?range=24h` | CSV export |
 | GET | `/api/controls` | Mode, settings, actuator states |
 | PUT | `/api/controls/mode` | `{ "mode": "AUTO" or "MANUAL" }` |
-| PUT | `/api/controls/actuators` | Manual relay and servo commands (Manual mode only) |
+| PUT | `/api/controls/actuators` | Manual relay commands (Manual mode only) |
 | PUT | `/api/controls/setpoints` | Temperature and humidity limits, turn interval |
 | PUT | `/api/batch` | Species, eggs, current day, total days |
 | GET | `/api/alerts?status=ACTIVE\|RESOLVED\|ALL` | Alert list |
@@ -334,13 +339,15 @@ Send `x-api-key: <device api_key>`. The key is returned by `GET /api/auth/me`.
 |---|---|---|
 | POST | `/api/device/telemetry` | Send a reading. The reply contains the mode, relay commands, settings and lockdown flag. |
 | GET | `/api/device/commands` | Poll the latest mode and relay commands |
+| PUT | `/api/device/mode` | Change AUTO/MANUAL mode from the device buttons |
+| PUT | `/api/device/actuators` | Change actuator states from the device buttons in MANUAL mode |
 
 ---
 
 ## 8. Connecting a real ESP32
 
 1. Sign in on the website, then call `GET /api/auth/me` to read your incubator's `api_key`.
-2. In the ESP32 firmware, read the SHT31 and the water sensor every few seconds and send:
+2. In the ESP32 firmware, read the DHT11 and water sensor every few seconds and send:
    ```json
    POST /api/device/telemetry
    Header: x-api-key: <your key>
@@ -349,13 +356,12 @@ Send `x-api-key: <device api_key>`. The key is returned by `GET /api/auth/me`.
 3. Read the reply and apply it to the pins:
    ```json
    { "mode": "AUTO",
-     "actuators": { "heater": true, "fan": false, "humidifier": false, "servo_angle": 0 },
+     "actuators": { "heater": true, "fan": false, "humidifier": false },
      "lockdown": false,
-     "setpoints": { "temp_min": 37.2, "temp_max": 37.8, "humid_min": 50, "humid_max": 60, "turn_interval_hours": 2 } }
+     "setpoints": { "temp_min": 37.2, "temp_max": 37.8, "humid_min": 50, "humid_max": 60 } }
    ```
-4. If the SHT31 fails, send `null` for temperature or humidity. The server raises a Sensor Fault alert and all relays switch off.
-5. Egg turning on a schedule is done by the ESP32 using `turn_interval_hours`, and it should stop when `lockdown` is `true`.
-6. After the first real reading arrives, the simulator turns off for that incubator.
+4. If the DHT11 fails, send `null` for temperature or humidity. The server raises a Sensor Fault alert and all relays switch off.
+5. After the first real reading arrives, the simulator turns off for that incubator.
 
 ---
 
@@ -388,7 +394,7 @@ hatchsense/
 | `profiles` | User names, linked to Supabase Auth |
 | `devices` | Incubators, API keys, mode, last seen, simulated flag |
 | `setpoints` | Temperature and humidity limits, turn interval |
-| `actuator_states` | Bulb, fan, humidifier and servo state |
+| `actuator_states` | Bulb, fan and humidifier state |
 | `batches` | Species, egg count, start date, total days |
 | `readings` | Temperature, humidity and water-level history |
 | `device_events` | Relay and system event log |

@@ -17,6 +17,7 @@ export const logEvent = (device_id, event_type, message, source = 'SYSTEM') =>
   admin.from('device_events').insert({ device_id, event_type, message, source });
 
 const LABEL = { heater: 'Heating bulb', fan: 'Ventilation fan', humidifier: 'Humidifier' };
+const RELAY_HOLD_MS = 30000;
 
 /**
  * Core logic: store a reading, run AUTO control, and raise / resolve alerts.
@@ -52,19 +53,40 @@ export async function processReading(device, input) {
 
   let next = { heater: act.heater, fan: act.fan, humidifier: act.humidifier };
   let source = 'AUTO';
+  const relayHoldActive = Date.now() - new Date(act.updated_at).getTime() < RELAY_HOLD_MS;
   if (fault) {
     next = { heater: false, fan: false, humidifier: false }; // safe state
     source = 'SYSTEM';
   } else if (device.operating_mode === 'AUTO') {
     const midT = (tMin + tMax) / 2, midH = (hMin + hMax) / 2;
-    if (t < tMin) { next.heater = true; next.fan = false; }
-    else if (t > tMax) { next.heater = false; next.fan = true; }
-    else {
-      if (next.heater && t >= midT) next.heater = false;
-      if (next.fan && t <= midT) next.fan = false;
+    const heaterWanted = t <= tMin;
+    const heaterOffWanted = t >= midT;
+    const circulationWanted =
+      !heaterWanted && t >= tMin && (Math.floor(Date.now() / 1000) % 60) < 20;
+    const fanWanted =
+      !heaterWanted && (t >= tMax || h >= hMax || circulationWanted);
+    const fanOffWanted = t <= midT && h <= midH;
+
+    if (!relayHoldActive) {
+      if (heaterWanted) {
+        next.heater = true;
+        next.fan = false;
+      } else if (heaterOffWanted) {
+        next.heater = false;
+      }
+
+      if (fanWanted) {
+        next.fan = true;
+        next.heater = false;
+      } else if (fanOffWanted) {
+        next.fan = false;
+      }
     }
-    if (h < hMin && water > 10) next.humidifier = true;
-    else if (h >= midH || water <= 10) next.humidifier = false;
+
+    if (!relayHoldActive) {
+      if (h <= hMin && water > 10) next.humidifier = true;
+      else if (h >= midH || water <= 10) next.humidifier = false;
+    }
   }
 
   const changed = Object.keys(next).filter((k) => next[k] !== act[k]);
@@ -77,7 +99,7 @@ export async function processReading(device, input) {
   }
 
   await syncAlerts(id, [
-    ['Sensor Fault', 'CRITICAL', fault, 'SHT31 sensor not responding. Actuators set to safe state'],
+    ['Sensor Fault', 'CRITICAL', fault, 'DHT11 sensor not responding. Actuators set to safe state'],
     ['High Temperature', 'CRITICAL', !fault && t > tMax + 0.5, `Chamber at ${t}°C exceeds the ${tMax}°C limit`],
     ['Low Temperature', 'CRITICAL', !fault && t < tMin - 0.5, `Chamber at ${t}°C is below the ${tMin}°C limit`],
     ['Humidity Drift', 'WARNING', !fault && (h < hMin - 5 || h > hMax + 5), `Relative humidity ${h}% is outside ${hMin}–${hMax}%`],

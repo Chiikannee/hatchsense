@@ -89,15 +89,15 @@ export default function Controls() {
         </Card>
 
         <Card>
-          <CardHead title="Automatic Environmental Control" sub="Bulb & fan respond to the temperature limits. Humidifier turns on when humidity is too low." />
+          <CardHead title="Automatic Environmental Control" sub="Temperature hysteresis, fan cooling, and humidity hysteresis protect the chamber from rapid relay cycling." />
           <form onSubmit={saveSp} className="grid grid-cols-2 gap-3">
             <Field label="Temp min (°C)" {...num('temp_min')} />
             <Field label="Temp max (°C)" {...num('temp_max')} />
             <Field label="Humidity min (%)" {...num('humid_min')} />
             <Field label="Humidity max (%)" {...num('humid_max')} />
             <div className="col-span-2 text-xs text-slate-500 space-y-1">
-              <p>• Below min temp: bulb ON, fan OFF. Above max temp: bulb OFF, fan ON.</p>
-              <p>• Below min humidity: humidifier ON (if water is available).</p>
+              <p>• Bulb and fan switch at separate target bands to avoid rapid cycling.</p>
+              <p>• Humidifier uses humidity hysteresis and stops when water is low.</p>
             </div>
             <Button className="col-span-2">Save limits</Button>
           </form>

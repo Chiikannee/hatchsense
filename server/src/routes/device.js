@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { admin } from '../supabase.js';
 import { ah, HttpError, must } from '../utils.js';
 import { requireDeviceKey } from '../middleware.js';
-import { actuatorsOf, processReading, setpointsOf } from '../services/control.js';
+import { actuatorsOf, logEvent, processReading, setpointsOf } from '../services/control.js';
 import { publishDeviceState } from '../services/mqtt.js';
 
 // Endpoints called by the ESP32 (auth: x-api-key header)
@@ -11,7 +11,7 @@ const r = Router();
 r.use(requireDeviceKey);
 
 const telemetry = z.object({
-  temperature: z.number().nullable().optional(),   // send null (or omit) if the SHT31 fails
+  temperature: z.number().nullable().optional(),   // send null (or omit) if the DHT11 fails
   humidity: z.number().nullable().optional(),
   water_level: z.number().min(0).max(100).optional(),
 });
@@ -41,6 +41,7 @@ r.put('/mode', ah(async (req, res) => {
   const { mode } = modeUpdate.parse(req.body);
   must(await admin.from('devices').update({ operating_mode: mode }).eq('id', req.device.id));
   req.device.operating_mode = mode;
+  await logEvent(req.device.id, 'MODE_CHANGE', `Operating mode set to ${mode}`, 'DEVICE');
   publishDeviceState(req.device.id);
   res.json({ mode });
 }));
@@ -62,6 +63,12 @@ r.put('/actuators', ah(async (req, res) => {
     .eq('device_id', req.device.id)
     .select()
     .single());
+
+  const names = { heater: 'Heating bulb', fan: 'Ventilation fan', humidifier: 'Humidifier' };
+  for (const [key, value] of Object.entries(body)) {
+    await logEvent(req.device.id, `${key.toUpperCase()}_${value ? 'ON' : 'OFF'}`,
+      `${names[key]} turned ${value ? 'ON' : 'OFF'} (device button)`, 'DEVICE');
+  }
 
   publishDeviceState(req.device.id);
   res.json(actuatorsOf(out));

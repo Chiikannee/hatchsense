@@ -63,6 +63,13 @@ bool heaterOn = false;
 bool fanOn = false;
 bool humidifierOn = false;
 String operatingMode = "AUTO";
+bool offlineManualMode = false;
+bool pendingStateSync = false;
+float localTempMin = 37.2;
+float localTempMax = 37.8;
+float localHumMin = 50;
+float localHumMax = 60;
+unsigned long lastLocalControlChange = 0;
 
 const int buttonPins[] = {
   HEATER_BUTTON_PIN,
@@ -97,9 +104,121 @@ bool hasUsableCommands() {
   return lastCommandAt != 0 && millis() - lastCommandAt < COMMAND_TIMEOUT_MS;
 }
 
+void applyLocalAutomaticControl() {
+  if (!sensorOk || !isfinite(temperatureC) || !isfinite(humidityPercent)) {
+    allActuatorsOff();
+    return;
+  }
+
+  const float midTemp = (localTempMin + localTempMax) / 2;
+  const float midHumidity = (localHumMin + localHumMax) / 2;
+  const bool heaterWanted = temperatureC <= localTempMin;
+  const bool circulationWanted =
+    !heaterWanted &&
+    temperatureC >= localTempMin &&
+    (millis() / 1000) % 60 < 20;
+  const bool holdActive =
+    lastLocalControlChange != 0 &&
+    millis() - lastLocalControlChange < 30000;
+
+  bool nextHeater = heaterOn;
+  bool nextFan = fanOn;
+  bool nextHumidifier = humidifierOn;
+
+  if (!holdActive) {
+    if (heaterWanted) {
+      nextHeater = true;
+      nextFan = false;
+    } else if (temperatureC >= midTemp) {
+      nextHeater = false;
+    }
+
+    if (!heaterWanted &&
+        (temperatureC >= localTempMax ||
+         humidityPercent >= localHumMax ||
+         circulationWanted)) {
+      nextFan = true;
+      nextHeater = false;
+    } else if (temperatureC <= midTemp && humidityPercent <= midHumidity) {
+      nextFan = false;
+    }
+
+    if (humidityPercent <= localHumMin && waterIsAvailable()) {
+      nextHumidifier = true;
+    } else if (humidityPercent >= midHumidity || !waterIsAvailable()) {
+      nextHumidifier = false;
+    }
+  }
+
+  if (nextHeater != heaterOn ||
+      nextFan != fanOn ||
+      nextHumidifier != humidifierOn) {
+    applyActuators(nextHeater, nextFan, nextHumidifier);
+    lastLocalControlChange = millis();
+  }
+}
+
+bool sendJsonRequest(const char* path, const JsonDocument& request) {
+  HTTPClient http;
+  const String url = String(API_BASE_URL) + path;
+  apiClient.setInsecure();
+  http.begin(apiClient, url);
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("x-api-key", DEVICE_API_KEY);
+
+  String payload;
+  serializeJson(request, payload);
+  const int status = http.PUT(payload);
+  const String response = http.getString();
+  http.end();
+
+  if (status < 200 || status >= 300) {
+    Serial.printf("State sync failed: HTTP %d, %s\n", status, response.c_str());
+    return false;
+  }
+  return true;
+}
+
+void syncOfflineState() {
+  if (!pendingStateSync || WiFi.status() != WL_CONNECTED) {
+    return;
+  }
+
+  JsonDocument modeRequest;
+  modeRequest["mode"] = operatingMode;
+  if (!sendJsonRequest("/device/mode", modeRequest)) {
+    return;
+  }
+
+  if (operatingMode == "MANUAL") {
+    JsonDocument actuatorRequest;
+    actuatorRequest["heater"] = heaterOn;
+    actuatorRequest["fan"] = fanOn;
+    actuatorRequest["humidifier"] = humidifierOn;
+    if (!sendJsonRequest("/device/actuators", actuatorRequest)) {
+      return;
+    }
+  }
+
+  pendingStateSync = false;
+  offlineManualMode = false;
+  Serial.println("Offline state synchronized");
+}
+
 void sendActuatorButtonRequest(const char* field, bool value) {
   if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("Cannot send button command while Wi-Fi is disconnected");
+    offlineManualMode = true;
+    operatingMode = "MANUAL";
+    if (strcmp(field, "heater") == 0) {
+      heaterOn = value;
+    } else if (strcmp(field, "fan") == 0) {
+      fanOn = value;
+    } else if (strcmp(field, "humidifier") == 0) {
+      humidifierOn = value;
+    }
+    applyActuators(heaterOn, fanOn, humidifierOn);
+    pendingStateSync = true;
+    Serial.println("Offline manual control applied");
     return;
   }
 
@@ -126,7 +245,13 @@ void sendActuatorButtonRequest(const char* field, bool value) {
 
 void sendModeButtonRequest() {
   if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("Cannot send mode request while Wi-Fi is disconnected");
+    offlineManualMode = !offlineManualMode;
+    operatingMode = offlineManualMode ? "MANUAL" : "AUTO";
+    if (!offlineManualMode) {
+      allActuatorsOff();
+    }
+    pendingStateSync = true;
+    Serial.printf("Offline mode: %s\n", operatingMode.c_str());
     return;
   }
 
@@ -158,7 +283,7 @@ void handleButtonPress(int buttonIndex) {
     return;
   }
 
-  if (operatingMode == "AUTO") {
+  if (operatingMode == "AUTO" && WiFi.status() == WL_CONNECTED) {
     Serial.println("Switch to MANUAL in the HatchSense website before using buttons");
     return;
   }
@@ -213,7 +338,17 @@ void handleCommands(char* topic, byte* payload, unsigned int length) {
   }
 
   const JsonObject actuators = command["actuators"];
+  const JsonObject setpoints = command["setpoints"];
   operatingMode = command["mode"].as<const char*>();
+  localTempMin = setpoints["temp_min"] | localTempMin;
+  localTempMax = setpoints["temp_max"] | localTempMax;
+  localHumMin = setpoints["humid_min"] | localHumMin;
+  localHumMax = setpoints["humid_max"] | localHumMax;
+  if (command["lockdown"] | false) {
+    localHumMin = 65;
+    localHumMax = 70;
+  }
+  offlineManualMode = operatingMode == "MANUAL";
   applyActuators(
     actuators["heater"] | false,
     actuators["fan"] | false,
@@ -412,6 +547,7 @@ void loop() {
 
   readButtons(now);
   connectWiFi(now);
+  syncOfflineState();
   connectMqtt(now);
 
   if (mqtt.connected()) {
@@ -432,7 +568,9 @@ void loop() {
   }
 
   if (!hasUsableCommands()) {
-    allActuatorsOff();
+    if (!offlineManualMode) {
+      applyLocalAutomaticControl();
+    }
   }
 
   if (now - lastLcdUpdate >= LCD_INTERVAL_MS) {

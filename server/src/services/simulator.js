@@ -1,7 +1,7 @@
 import { admin } from '../supabase.js';
 import { processReading } from './control.js';
 
-// Simulates ESP32 + SHT31 packets so the website works before hardware is connected.
+// Simulates ESP32 + DHT11 packets so the website works before hardware is connected.
 const state = new Map(); // device_id -> { t, h, w, fault }
 const r2 = (n) => Math.round(n * 100) / 100;
 const noise = (a) => (Math.random() - 0.5) * a;

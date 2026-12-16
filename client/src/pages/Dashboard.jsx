@@ -57,7 +57,7 @@ export default function Dashboard() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHead title="Live Microclimate Telemetry" sub="SHT31 readings streamed from the ESP32 to Supabase" />
+          <CardHead title="Live Microclimate Telemetry" sub="DHT11 readings streamed from the ESP32 to Supabase" />
           <div className="h-64">
             <ResponsiveContainer>
               <LineChart data={(series ?? []).map((r) => ({ time: fmtTime(r.created_at), temp: Number(r.temperature), hum: Number(r.humidity) }))}>
