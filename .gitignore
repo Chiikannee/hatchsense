@@ -1,3 +1,4 @@
 node_modules
 .env
 dist
+esp32/hatchsense_esp32/config.h

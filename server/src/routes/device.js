@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { admin } from '../supabase.js';
-import { ah, must } from '../utils.js';
+import { ah, HttpError, must } from '../utils.js';
 import { requireDeviceKey } from '../middleware.js';
 import { actuatorsOf, processReading, setpointsOf } from '../services/control.js';
+import { publishDeviceState } from '../services/mqtt.js';
 
 // Endpoints called by the ESP32 (auth: x-api-key header)
 const r = Router();
@@ -32,6 +33,38 @@ r.get('/commands', ah(async (req, res) => {
   const act = must(await admin.from('actuator_states').select('*').eq('device_id', req.device.id).single());
   const sp = must(await admin.from('setpoints').select('*').eq('device_id', req.device.id).single());
   res.json({ mode: req.device.operating_mode, actuators: actuatorsOf(act), setpoints: setpointsOf(sp) });
+}));
+
+const modeUpdate = z.object({ mode: z.enum(['AUTO', 'MANUAL']) });
+
+r.put('/mode', ah(async (req, res) => {
+  const { mode } = modeUpdate.parse(req.body);
+  must(await admin.from('devices').update({ operating_mode: mode }).eq('id', req.device.id));
+  req.device.operating_mode = mode;
+  publishDeviceState(req.device.id);
+  res.json({ mode });
+}));
+
+const actuatorUpdate = z.object({
+  heater: z.boolean().optional(),
+  fan: z.boolean().optional(),
+  humidifier: z.boolean().optional(),
+}).refine((value) => Object.keys(value).length > 0, 'Nothing to update');
+
+r.put('/actuators', ah(async (req, res) => {
+  if (req.device.operating_mode !== 'MANUAL') {
+    throw new HttpError(409, 'Switch to Manual mode before using device buttons');
+  }
+
+  const body = actuatorUpdate.parse(req.body);
+  const out = must(await admin.from('actuator_states')
+    .update({ ...body, updated_at: new Date().toISOString() })
+    .eq('device_id', req.device.id)
+    .select()
+    .single());
+
+  publishDeviceState(req.device.id);
+  res.json(actuatorsOf(out));
 }));
 
 export default r;
