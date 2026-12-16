@@ -23,7 +23,7 @@ constexpr int FLOAT_PIN = 25;
 constexpr int DHT_PIN = 4;
 constexpr int STATUS_LED_PIN = 2;
 
-constexpr bool RELAY_ACTIVE_LOW = false;
+constexpr bool RELAY_ACTIVE_LOW = true;
 constexpr bool FLOAT_SWITCH_LOW_MEANS_WATER_OK = true;
 
 constexpr unsigned long SENSOR_INTERVAL_MS = 2500;
@@ -33,6 +33,7 @@ constexpr unsigned long WIFI_RETRY_MS = 5000;
 constexpr unsigned long MQTT_RETRY_MS = 5000;
 constexpr unsigned long COMMAND_TIMEOUT_MS = 30000;
 constexpr unsigned long BUTTON_DEBOUNCE_MS = 50;
+constexpr unsigned long STARTUP_DELAY_MS = 5000;
 constexpr int MQTT_BUFFER_SIZE = 512;
 
 DHT dht(DHT_PIN, DHT11);
@@ -490,7 +491,13 @@ void updateLcd() {
 
 void setup() {
   Serial.begin(115200);
-  delay(500);
+
+  // Set the output latches before enabling outputs so active-low relays are
+  // released during ESP32 reset and boot.
+  digitalWrite(HEATER_RELAY_PIN, HIGH);
+  digitalWrite(FAN_RELAY_PIN, HIGH);
+  digitalWrite(HUMIDIFIER_RELAY_PIN, HIGH);
+  digitalWrite(SPARE_RELAY_PIN, HIGH);
 
   pinMode(HEATER_RELAY_PIN, OUTPUT);
   pinMode(FAN_RELAY_PIN, OUTPUT);
@@ -507,6 +514,9 @@ void setup() {
   digitalWrite(STATUS_LED_PIN, LOW);
   allActuatorsOff();
 
+  Serial.println("Startup stabilization: relays held OFF for 5 seconds");
+  delay(STARTUP_DELAY_MS);
+
   Wire.begin(21, 22);
   const int lcdStatus = lcd.begin(16, 2);
   if (lcdStatus != 0) {
@@ -514,7 +524,9 @@ void setup() {
   } else {
     lcd.backlight();
     lcd.clear();
-    lcd.print("HatchSense MQTT");
+    lcd.print("HatchSense");
+    lcd.setCursor(0, 1);
+    lcd.print("Relays OFF");
   }
 
   dht.begin();
@@ -536,6 +548,9 @@ void setup() {
 
   WiFi.mode(WIFI_STA);
   connectWiFi(millis());
+  lastSensorRead = millis();
+  lastTelemetryPublish = millis();
+  lastLcdUpdate = millis();
 
   Serial.printf("Device code: %s\n", MQTT_DEVICE_CODE);
   Serial.printf("Telemetry topic: %s\n", topicTelemetry.c_str());
